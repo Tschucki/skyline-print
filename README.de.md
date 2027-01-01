@@ -73,6 +73,10 @@ Gebaut mit Vue, [shadcn-vue](https://www.shadcn-vue.com), [three.js](https://thr
 | `src/lib/skyline/settings.ts` | Einstellungen und Presets |
 | `src/lib/i18n.ts` | Texte auf Deutsch und Englisch |
 
+## Lizenz
+
+[Apache License 2.0](LICENSE), © 2027 Marcel Wagner
+
 ## Rechtliches
 
 [Impressum](https://marcelwagner.dev/legal-disclosure) · [Datenschutz](https://marcelwagner.dev/privacy-policy)
