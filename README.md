@@ -1,4 +1,4 @@
-# Skyline Druck
+# Skyline Print
 
 English | [Deutsch](README.de.md)
 
@@ -47,8 +47,8 @@ gh skyline --user YOUR_NAME --year 2026
 Then run the app (Node 22 or newer) and open <http://localhost:5190>:
 
 ```bash
-git clone https://github.com/Tschucki/skyline-druck.git
-cd skyline-druck
+git clone https://github.com/Tschucki/skyline-print.git
+cd skyline-print
 npm install
 npm run dev
 ```

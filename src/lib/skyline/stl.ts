@@ -24,7 +24,7 @@ export function writeStl(triangles: Float32Array): ArrayBuffer {
   const count = triangles.length / 9
   const buffer = new ArrayBuffer(84 + count * 50)
   const view = new DataView(buffer)
-  new TextEncoder().encodeInto('Skyline Druck', new Uint8Array(buffer, 0, 80))
+  new TextEncoder().encodeInto('Skyline Print', new Uint8Array(buffer, 0, 80))
   view.setUint32(80, count, true)
   for (let t = 0; t < count; t++) {
     const at = 84 + t * 50
