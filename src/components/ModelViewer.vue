@@ -14,6 +14,7 @@ import { normal } from '@/lib/skyline/stl'
 const props = defineProps<{
   triangles: Float32Array
   size: [number, number, number]
+  sample: boolean
   /** Flächen rot färben, die ohne Stützen in der Luft hängen */
   markOverhangs: boolean
 }>()
@@ -70,9 +71,10 @@ function show() {
 
 function frame() {
   turned.value = false
-  const target = new Vector3(0, 0, props.size[2] * 0.3)
+  const target = new Vector3(0, 0, props.size[2] * (props.sample ? 0.45 : 0.3))
   // Auf schmalen Fenstern weiter weg, damit die ganze Breite passt
-  const distance = props.size[0] / (2 * Math.tan(MathUtils.degToRad(15)) * Math.min(camera.aspect, 2)) * 1.25
+  const span = Math.max(props.size[0] / Math.min(camera.aspect, 2), props.size[2] * 1.3)
+  const distance = span / (2 * Math.tan(MathUtils.degToRad(15))) * 1.25
   camera.position.copy(target).add(new Vector3(-0.35, -1, 0.55).normalize().multiplyScalar(distance))
   controls?.target.copy(target)
   controls?.update()
@@ -102,6 +104,7 @@ onMounted(() => {
 })
 useResizeObserver(host, resize)
 watch(() => [props.triangles, props.markOverhangs], show)
+watch(() => props.sample, frame)
 
 onBeforeUnmount(() => {
   cancelAnimationFrame(queued)

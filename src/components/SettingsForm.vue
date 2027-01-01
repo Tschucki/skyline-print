@@ -47,7 +47,7 @@ const selects = [
       <FieldLegend variant="label">
         {{ t.text }}
       </FieldLegend>
-      <ToggleGroup v-model="textMode" type="single" variant="outline" class="w-full" :aria-label="t.textMode">
+      <ToggleGroup v-model="textMode" type="single" orientation="horizontal" variant="outline" class="w-full" :aria-label="t.textMode">
         <ToggleGroupItem value="raised" class="flex-1">
           {{ t.raised }}
         </ToggleGroupItem>

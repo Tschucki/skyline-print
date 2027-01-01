@@ -8,6 +8,7 @@ import SettingsForm from '@/components/SettingsForm.vue'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Spinner } from '@/components/ui/spinner'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useSkyline } from '@/composables/useSkyline'
 import { formatNumber, t } from '@/lib/i18n'
 
@@ -15,11 +16,25 @@ import { formatNumber, t } from '@/lib/i18n'
 const viewerModule = import('@/components/ModelViewer.vue')
 const ModelViewer = defineAsyncComponent(() => viewerModule)
 
-const { settings, presetId, changed, maxSlope, result, fileName, error, loading, load, loadExample, applyPreset, download } = useSkyline()
+const { settings, sample, presetId, changed, maxSlope, info, result, fileName, error, loading, load, loadExample, applyPreset, download } = useSkyline()
 
 const input = useTemplateRef('input')
 const dragging = ref(false)
 const showSettings = useLocalStorage('skyline-settings-open', false)
+
+const view = computed({
+  get: () => sample.value ? 'sample' : 'whole',
+  // Ein Klick auf die aktive Auswahl würde sie sonst leeren
+  set: (v: string | undefined) => { if (v) sample.value = v === 'sample' },
+})
+
+const sizes = computed(() => {
+  const original = info.value?.size
+  if (!result.value || !original) return
+  const now = result.value.size.map(v => formatNumber(v, 1))
+  const before = original.map(v => formatNumber(v, 1))
+  return { now: now.map((text, i) => ({ text, differs: text !== before[i] && !result.value!.sample })), before: before.join(' × ') }
+})
 
 const problems = computed(() => {
   const r = result.value
@@ -94,8 +109,11 @@ useEventListener(window, 'drop', (e) => {
           <p class="truncate text-sm font-medium">
             {{ fileName }}
           </p>
-          <p class="text-sm text-muted-foreground tabular-nums">
-            {{ result.size.map(v => formatNumber(v, 1)).join(' × ') }} mm
+          <p v-if="sizes" class="flex flex-wrap gap-x-4 text-sm text-muted-foreground tabular-nums">
+            <span>
+              <template v-for="(s, i) in sizes.now" :key="i">{{ i ? ' × ' : '' }}<span :class="s.differs && 'font-medium text-foreground'">{{ s.text }}</span></template> mm
+            </span>
+            <span v-if="!result.sample">{{ t.original }}: {{ sizes.before }} mm</span>
           </p>
         </div>
         <Button variant="outline" :disabled="loading" @click="input?.click()">
@@ -103,12 +121,20 @@ useEventListener(window, 'drop', (e) => {
           {{ t.otherFile }}
         </Button>
         <Button :disabled="loading" @click="download">
-          {{ t.download }}
+          {{ sample ? t.downloadSample : t.download }}
         </Button>
       </header>
 
       <div class="relative h-[45dvh] lg:h-auto lg:min-h-0 lg:flex-1">
-        <ModelViewer class="absolute inset-0" :triangles="result.triangles" :size="result.size" :mark-overhangs="result.overhang > 46" />
+        <ModelViewer class="absolute inset-0" :triangles="result.triangles" :size="result.size" :sample="result.sample" :mark-overhangs="result.overhang > 46" />
+        <ToggleGroup v-model="view" type="single" orientation="horizontal" variant="outline" class="absolute left-3 top-3 bg-background" :aria-label="t.view">
+          <ToggleGroupItem value="whole">
+            {{ t.whole }}
+          </ToggleGroupItem>
+          <ToggleGroupItem value="sample">
+            {{ t.sample }}
+          </ToggleGroupItem>
+        </ToggleGroup>
       </div>
 
       <div class="min-h-14 space-y-1 p-4 text-sm" aria-live="polite">
@@ -122,7 +148,10 @@ useEventListener(window, 'drop', (e) => {
               {{ p.fix.label }}
             </Button>
           </p>
-          <p v-if="!problems.length" class="text-muted-foreground">
+          <p v-if="result.sample" class="text-muted-foreground">
+            {{ settings.text === 'none' ? t.sampleHintTower : t.sampleHint }}
+          </p>
+          <p v-else-if="!problems.length" class="text-muted-foreground">
             {{ t.printable }}
           </p>
         </template>

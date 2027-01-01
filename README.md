@@ -16,6 +16,17 @@ Turns the STL from [`gh skyline`](https://github.com/github/gh-skyline) into a m
 - **Text made to print without supports.** The undersides of the letters are cut at 45° instead of hanging out horizontally.
 - **One closed mesh.** The original builds the text from thousands of small overlapping boxes. The new file is a single solid and much smaller: 0.5 MB instead of 26 MB for the example.
 
+## Original size
+
+A one-year skyline from `gh skyline` always has the same size, no matter how much you committed:
+
+| | Width | Depth | Height |
+| --- | --- | --- | --- |
+| Base | 142.5 mm | 27.5 mm | 10 mm |
+| Whole model | 142.5 mm | 28.5 mm | 35 mm |
+
+The text sticks out 1 mm at the front, which is why the whole model is deeper than its base. Every additional year adds 17.5 mm of depth. The app shows the size of your original next to the new one and highlights what differs.
+
 ## Presets
 
 | Preset | Result |
@@ -34,6 +45,14 @@ Turns the STL from [`gh skyline`](https://github.com/github/gh-skyline) into a m
 Everything can be adjusted under “Customize”: slope, text depth and thickness, size, tower height, nozzle and layer height. The app tells you when the text would need supports or is too thin for your nozzle.
 
 The presets have not been test printed yet, so check the slicer preview first.
+
+## Test piece
+
+![The test piece next to the presets](docs/test-piece-en.png)
+
+Switch the preview to “Test piece” to print a small sample before the whole skyline. The app finds the tricky spots on its own: the thinnest part of the text with its neighbouring letters, and the tower that rises furthest above the ones around it. Both are cut from the finished model with your current settings. For the example that is 2.7 cm³ instead of 45 cm³.
+
+Use the same filament and slicer settings as for the real print, otherwise the sample tells you little.
 
 ## Getting started
 
@@ -70,6 +89,7 @@ Built with Vue, [shadcn-vue](https://www.shadcn-vue.com), [three.js](https://thr
 | --- | --- |
 | `src/lib/skyline/parse.ts` | Finds base, towers and text in the STL |
 | `src/lib/skyline/build.ts` | Builds the new model |
+| `src/lib/skyline/sample.ts` | Finds the tricky spots for the test piece |
 | `src/lib/skyline/settings.ts` | Settings and presets |
 | `src/lib/i18n.ts` | German and English texts |
 

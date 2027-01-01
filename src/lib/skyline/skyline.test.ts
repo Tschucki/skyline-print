@@ -70,6 +70,21 @@ describe.each(sources)('%s', (_, load) => {
     }
   })
 
+  it.each(presets)('Teststück zu $id ist klein, geschlossen und steht auf dem Druckbett', ({ settings }) => {
+    const full = builder.build(settings)
+    const r = builder.build(settings, true)
+    expect(openEdges(readStl(writeStl(r.triangles)))).toBe(0)
+    expect(r.volume).toBeLessThan(full.volume * 0.25)
+    expect(r.size[0]).toBeLessThan(50)
+    if (settings.textSupportFree) expect(r.overhang).toBeLessThan(45.1)
+    // Beide Ausschnitte liegen unten auf
+    const onBed = [...r.triangles].filter((_, i) => i % 3 === 0 && r.triangles[i + 2]! < 1e-4)
+    expect(Math.min(...onBed)).toBeLessThan(1)
+    expect(Math.max(...onBed)).toBeGreaterThan(r.size[0] - 1)
+    // Gerundete Türme enden auch im Ausschnitt auf einer ganzen Schicht
+    if (settings.snapToLayer) expect(Math.abs(r.size[2] / settings.layerHeight - Math.round(r.size[2] / settings.layerHeight))).toBeLessThan(1e-3)
+  })
+
   it('bleibt auch bei zu großer Neigung in der Grundfläche', () => {
     const r = builder.build({ ...presets[0]!.settings, slope: 45 })
     expect(r.size[0]).toBeCloseTo(size[0]!, 3)
@@ -95,13 +110,20 @@ describe.each(sources)('%s', (_, load) => {
     for (const text of ['raised', 'engraved', 'none'] as const) {
       for (const scale of [0.5, 2]) {
         for (const slope of [0, 45]) {
-          const r = builder.build({ slope, keepFootprint: false, footChamfer: 0.8, text, textDepth: 1.5, textBold: 0.3, textSupportFree: true, towerScale: 2, snapToLayer: true, scale, nozzle: 0.8, layerHeight: 0.28 })
-          expect(openEdges(r.triangles), `${text} ${scale} ${slope}`).toBe(0)
-          expect(r.overhang, `${text} ${scale} ${slope}`).toBeLessThan(45.1)
+          for (const sample of [false, true]) {
+            const r = builder.build({ slope, keepFootprint: false, footChamfer: 0.8, text, textDepth: 1.5, textBold: 0.3, textSupportFree: true, towerScale: 2, snapToLayer: true, scale, nozzle: 0.8, layerHeight: 0.28 }, sample)
+            expect(openEdges(r.triangles), `${text} ${scale} ${slope} ${sample}`).toBe(0)
+            expect(r.overhang, `${text} ${scale} ${slope} ${sample}`).toBeLessThan(45.1)
+          }
         }
       }
     }
   })
+})
+
+it('kennt das Maß der Originaldatei samt Schrift', () => {
+  const { size } = parseSkyline(sample())
+  expect(size.map(v => Number(v.toFixed(3)))).toEqual([42.5, 28.5, 35])
 })
 
 it('erkennt fremde Dateien', () => {

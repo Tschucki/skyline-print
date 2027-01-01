@@ -13,6 +13,8 @@ export interface SkylineParts {
   towers: Box[]
   /** Pixel von Schrift und Logo */
   pixels: Box[]
+  /** Gesamtmaß der Originaldatei samt vorstehender Schrift, so wie ein Slicer es anzeigt */
+  size: Vec3
   /** Kleinster Abstand der Türme zum Rand des Podiums */
   margin: number
 }
@@ -52,5 +54,8 @@ export function parseSkyline(tri: Float32Array): SkylineParts {
     t.min[0] - base.min[0], base.max[0] - t.max[0],
     t.min[1] - base.min[1], base.max[1] - t.max[1],
   ]))
-  return { base, towers, pixels, margin }
+  const size = [0, 1, 2].map(a =>
+    boxes.reduce((v, b) => Math.max(v, b.max[a]!), -Infinity) - boxes.reduce((v, b) => Math.min(v, b.min[a]!), Infinity),
+  ) as Vec3
+  return { base, towers, pixels, size, margin }
 }

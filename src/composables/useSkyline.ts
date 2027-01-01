@@ -37,6 +37,8 @@ export function useSkyline() {
 
   const settings = reactive<Settings>({ ...presets[0]!.settings })
   const presetId = ref<PresetId>(presets[0]!.id)
+  /** Nur das Teststück zeigen und herunterladen */
+  const sample = ref(false)
   const info = shallowRef<LoadInfo>()
   const result = shallowRef<Result>()
   const fileName = ref('')
@@ -59,7 +61,7 @@ export function useSkyline() {
       while (dirty) {
         dirty = false
         try {
-          result.value = await ask<Result>({ type: 'build', settings: { ...settings } })
+          result.value = await ask<Result>({ type: 'build', settings: { ...settings }, sample: sample.value })
           error.value = undefined
           failed = false
         }
@@ -74,7 +76,7 @@ export function useSkyline() {
   }
 
   watch(maxSlope, (max) => { if (settings.slope > max) settings.slope = max })
-  watch(settings, () => { if (info.value) rebuild() })
+  watch([settings, sample], () => { if (info.value) rebuild() })
 
   async function load(source: File | (() => Promise<File>)) {
     if (loading.value) return
@@ -85,6 +87,7 @@ export function useSkyline() {
       const buffer = await file.arrayBuffer()
       info.value = await ask<LoadInfo>({ type: 'load', buffer }, [buffer])
       fileName.value = file.name
+      sample.value = false
       if (settings.slope > maxSlope.value) settings.slope = maxSlope.value
       await rebuild()
     }
@@ -120,10 +123,10 @@ export function useSkyline() {
     const url = URL.createObjectURL(new Blob([writeStl(result.value.triangles)], { type: 'model/stl' }))
     const a = document.createElement('a')
     a.href = url
-    a.download = `${fileName.value.replace(/\.stl$/i, '')}-${changed.value ? t.value.custom : presetId.value}.stl`
+    a.download = `${fileName.value.replace(/\.stl$/i, '')}-${changed.value ? t.value.custom : presetId.value}${result.value.sample ? '-test' : ''}.stl`
     a.click()
     setTimeout(() => URL.revokeObjectURL(url), 10_000)
   }
 
-  return { settings, presetId, changed, maxSlope, result, fileName, error, loading, load, loadExample, applyPreset, download }
+  return { settings, sample, presetId, changed, maxSlope, info, result, fileName, error, loading, load, loadExample, applyPreset, download }
 }

@@ -10,9 +10,9 @@ import { readStl } from './stl'
 
 export type Request = { id: number } & (
   | { type: 'load', buffer: ArrayBuffer }
-  | { type: 'build', settings: Settings }
+  | { type: 'build', settings: Settings, sample: boolean }
 )
-export interface LoadInfo { margin: number, baseHeight: number }
+export interface LoadInfo { size: [number, number, number], margin: number, baseHeight: number }
 export type Reply = { id: number } & ({ ok: true, value: LoadInfo | Result } | { ok: false, error: ErrorCode })
 
 const ready = Module({ locateFile: () => wasmUrl }).then((m) => { m.setup(); return m })
@@ -25,12 +25,12 @@ self.onmessage = async ({ data }: MessageEvent<Request>) => {
       const next = prepare(wasm, parseSkyline(readStl(data.buffer)))
       builder?.dispose()
       builder = createBuilder(wasm, next)
-      const { base, margin } = next.parts
-      reply({ id: data.id, ok: true, value: { margin, baseHeight: base.max[2] - base.min[2] } })
+      const { base, size, margin } = next.parts
+      reply({ id: data.id, ok: true, value: { size, margin, baseHeight: base.max[2] - base.min[2] } })
     }
     else {
       if (!builder) throw new SkylineError('unknown')
-      const value = builder.build(data.settings)
+      const value = builder.build(data.settings, data.sample)
       reply({ id: data.id, ok: true, value }, [value.triangles.buffer])
     }
   }

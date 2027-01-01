@@ -2,6 +2,8 @@ import type { CrossSection, Manifold, ManifoldToplevel } from 'manifold-3d'
 import type { Box, SkylineParts } from './parse'
 import type { Settings } from './settings'
 import { SkylineError } from './error'
+import { textSpan, towerSpan } from './sample'
+import { scope } from './scope'
 import { normal } from './stl'
 
 type Polygons = [number, number][][]
@@ -13,6 +15,8 @@ export interface Skyline {
 }
 
 export interface Result {
+  /** Nur das Teststück, nicht die ganze Skyline */
+  sample: boolean
   triangles: Float32Array
   size: [number, number, number]
   /** Volumen in cm³ bei 100 % Füllung */
@@ -29,22 +33,13 @@ export interface Result {
 const LEDGE = 0.5
 /** So tief stecken Buchstaben in der Wand, damit sie sicher verbunden sind. */
 const EMBED = 0.4
+/** Abstand der beiden Ausschnitte im Teststück. */
+const SAMPLE_GAP = 5
 const rad = (deg: number) => deg * Math.PI / 180
 
 /** Steilste Neigung, bei der das Podium nicht größer wird als im Original. */
 export function maxSlopeForFootprint(margin: number, baseHeight: number, scale = 1): number {
   return Math.max(0, Math.atan((margin * scale - LEDGE) / (baseHeight * scale)) * 180 / Math.PI)
-}
-
-/** Räumt WASM-Objekte am Ende eines Laufs auf. */
-function scope<T>(run: (keep: <O extends { delete(): void }>(o: O) => O) => T): T {
-  const kept: { delete(): void }[] = []
-  try {
-    return run((o) => { kept.push(o); return o })
-  }
-  finally {
-    for (const o of kept) o.delete()
-  }
 }
 
 /** Fasst die Pixel zu glatten Umrissen zusammen. Das muss je Datei nur einmal laufen. */
@@ -107,7 +102,7 @@ export function createBuilder(wasm: ManifoldToplevel, skyline: Skyline) {
   const towers = cached<Manifold>()
   const letters = cached<CrossSection>()
   return {
-    build: (s: Settings) => build(wasm, skyline, s, { towers, letters }),
+    build: (s: Settings, sample = false) => build(wasm, skyline, s, sample, { towers, letters }),
     dispose() { towers.clear(); letters.clear() },
   }
 }
@@ -136,7 +131,7 @@ function buildTowers({ Manifold }: ManifoldToplevel, { base, towers }: SkylinePa
   })
 }
 
-function build(wasm: ManifoldToplevel, skyline: Skyline, s: Settings, cache: Cache): Result {
+function build(wasm: ManifoldToplevel, skyline: Skyline, s: Settings, sample: boolean, cache: Cache): Result {
   const { Manifold, CrossSection } = wasm
   const { base, margin } = skyline.parts
   const k = s.scale
@@ -169,12 +164,15 @@ function build(wasm: ManifoldToplevel, skyline: Skyline, s: Settings, cache: Cac
     let textTooThin = false
     let textBeyondFoot = 0
     let cutter: Manifold | undefined
+    let letters: CrossSection | undefined
     if (s.text !== 'none' && skyline.outline.length && s.textDepth > 0) {
       const shape = cache.letters.get([k, s.textBold].join(), () => scope((keep) => {
         let shape = keep(keep(new CrossSection(skyline.outline)).scale(k))
         if (s.textBold > 0) shape = keep(shape.offset(s.textBold, 'Round'))
         return shape.simplify(0.01)
       }))
+
+      letters = shape
 
       // Was beim Verkleinern um eine halbe Düse verschwindet, kann der Drucker nicht legen
       const opened = keep(keep(shape.offset(-s.nozzle / 2, 'Round')).offset(s.nozzle / 2, 'Round'))
@@ -212,6 +210,7 @@ function build(wasm: ManifoldToplevel, skyline: Skyline, s: Settings, cache: Cac
     let model = keep(Manifold.union(solids))
     if (cutter) model = keep(model.subtract(cutter))
     if (model.status() !== 'NoError' || model.isEmpty()) throw new SkylineError('build-failed')
+    if (sample) model = keep(cutSample(wasm, model, skyline.parts, s, height, inset, letters))
     const { min, max } = model.boundingBox()
     model = keep(model.translate(-min[0], -min[1], -min[2]))
 
@@ -221,6 +220,7 @@ function build(wasm: ManifoldToplevel, skyline: Skyline, s: Settings, cache: Cac
       for (let j = 0; j < 3; j++) triangles[i * 3 + j] = mesh.vertProperties[v * mesh.numProp + j]!
     })
     return {
+      sample,
       triangles,
       size: [max[0] - min[0], max[1] - min[1], max[2] - min[2]],
       volume: model.volume() / 1000,
@@ -228,6 +228,50 @@ function build(wasm: ManifoldToplevel, skyline: Skyline, s: Settings, cache: Cac
       textTooThin,
       textBeyondFoot,
     }
+  })
+}
+
+/** So dick ist die Platte unter den Türmen des Teststücks, in mm */
+const SAMPLE_PLATE = 2
+/** So tief reicht der Schriftausschnitt oben hinter die Wand, in mm bei Originalgröße */
+const SAMPLE_WALL = 4
+
+/**
+ * Schneidet die heikelsten Stellen unverändert aus dem fertigen Modell: die dünnsten Buchstaben
+ * mit ihrem Stück Wand und den am freiesten stehenden Turm. Beide stehen nebeneinander auf dem Druckbett.
+ */
+function cutSample(
+  { Manifold }: ManifoldToplevel, model: Manifold, { base, towers }: SkylineParts,
+  s: Settings, height: number, inset: number, letters: CrossSection | undefined,
+): Manifold {
+  return scope((keep) => {
+    const k = s.scale
+    const cut = (from: [number, number, number], to: [number, number, number]) => {
+      const box = keep(keep(Manifold.cube([to[0] - from[0], to[1] - from[1], to[2] - from[2]])).translate(from))
+      const piece = keep(model.intersect(box))
+      const { min, max } = piece.boundingBox()
+      return { piece, min, max }
+    }
+
+    const span = towerSpan(towers, towers.map(t => towerTop(t, base, height, s)), height)
+    // Knapp innerhalb der Felder bleiben, sonst blieben Splitter der Nachbartürme stehen
+    const x = span.x.map((v, i) => (v - base.min[0]) * k + (i ? -0.06 : 0.06)) as [number, number]
+    const y = span.y.map((v, i) => (v - base.min[1]) * k + (i ? -0.06 : 0.06)) as [number, number]
+    // Auf einer Schichtgrenze schneiden, damit die Türme wie im ganzen Modell geschichtet werden
+    const floor = Math.max(0, Math.floor((height - SAMPLE_PLATE) / s.layerHeight + 1e-6) * s.layerHeight)
+    const tower = cut([x[0], y[0], floor], [x[1], y[1], height * 100])
+    const pieces = [keep(tower.piece.translate(-tower.min[0], -tower.min[1], -tower.min[2]))]
+
+    if (letters) {
+      const center = (base.max[0] - base.min[0]) * k / 2
+      const [from, to] = textSpan(letters, k)
+      const wall = cut(
+        [center + from, -height * 10, 0],
+        [center + to, inset + SAMPLE_WALL * k, height],
+      )
+      pieces.push(keep(wall.piece.translate(-wall.max[0] - SAMPLE_GAP, -wall.min[1], -wall.min[2])))
+    }
+    return Manifold.union(pieces)
   })
 }
 
